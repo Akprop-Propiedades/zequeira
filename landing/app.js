@@ -133,8 +133,27 @@ window.openVideo = function(id){
 /* ---- form validation + submit a Tokko (vía CF Function /api/lead) ---- */
 const form = document.getElementById('leadForm');
 if(form){
+  const btn = form.querySelector('button[type="submit"]');
+  const submitError = document.createElement('p');
+  submitError.setAttribute('role', 'alert');
+  submitError.className = 'form__hint';
+  submitError.hidden = true;
+  const whatsapp = document.createElement('a');
+  whatsapp.href = 'https://wa.me/5491125466099';
+  whatsapp.target = '_blank';
+  whatsapp.rel = 'noopener noreferrer';
+  whatsapp.dataset.gtm = 'contact_whatsapp';
+  whatsapp.textContent = 'escribirnos por WhatsApp';
+  submitError.append('No pudimos confirmar el envío. Podés volver a intentar o ', whatsapp, '.');
+  if(btn) btn.after(submitError);
+  else form.append(submitError);
+
+  let submitting = false;
+  let submitted = false;
   form.addEventListener('submit', async e=>{
     e.preventDefault();
+    if(submitting || submitted) return;
+    submitError.hidden = true;
     let ok = true;
     form.querySelectorAll('[required]').forEach(f=>{
       const field = f.closest('.field');
@@ -147,7 +166,7 @@ if(form){
     if(!ok) return;
 
     // Loading state
-    const btn = form.querySelector('button[type="submit"]');
+    submitting = true;
     if(btn){ btn.disabled = true; btn.style.opacity = '0.6'; }
 
     // Enviar a Tokko vía CF Function
@@ -159,12 +178,22 @@ if(form){
       mensaje:   form.mensaje ? form.mensaje.value.trim() : '',
     };
     try{
-      await fetch('/api/lead', {
+      const response = await fetch('/api/lead', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(payload),
       });
-    }catch(_){ /* silencioso: igual mostramos confirmación */ }
+      if(!response.ok || (await response.json())?.ok !== true) {
+        throw new Error('Envío no confirmado');
+      }
+    }catch(_){
+      submitting = false;
+      if(btn){ btn.disabled = false; btn.style.opacity = ''; }
+      submitError.hidden = false;
+      return;
+    }
+    submitting = false;
+    submitted = true;
 
     form.classList.add('sent');
     document.getElementById('formSuccess').classList.add('show');
